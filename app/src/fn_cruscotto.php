@@ -133,6 +133,7 @@ function cruscottoData(array $user, array $profile, array $nav): array {
     $links[] = ['group' => 'Automazioni', 'label' => 'Server MCP', 'url' => '/admin_mcp.php', 'icon' => 'fa-solid fa-server', 'badge' => 0, 'tone' => '', 'on' => null];
     $links[] = ['group' => 'Marketing', 'label' => 'Marketing', 'url' => '/dashboard_marketing.php', 'icon' => 'fa-solid fa-bullhorn', 'badge' => (int) $mk['runs']['running'], 'tone' => 'info', 'on' => $mk['active_projects'] > 0];
     $links[] = ['group' => 'Identità', 'label' => 'Brand', 'url' => '/dashboard_brand.php', 'icon' => 'fa-solid fa-palette', 'badge' => 0, 'tone' => '', 'on' => brandKitGet($pid)['exists']];
+    $links[] = ['group' => 'Identità', 'label' => 'Brand', 'url' => '/dashboard_brand.php', 'icon' => 'fa-solid fa-palette', 'badge' => 0, 'tone' => '', 'on' => brandKitGet($pid)['exists']];
     $links[] = ['group' => 'Amministrazione', 'label' => 'Area Admin', 'url' => '/admin_dashboard.php', 'icon' => 'fa-solid fa-shield-halved', 'badge' => 0, 'tone' => '', 'on' => null];
     $links[] = ['group' => 'Amministrazione', 'label' => 'Dashboard classica', 'url' => '/classic_entry.php', 'icon' => 'fa-solid fa-clock-rotate-left', 'badge' => 0, 'tone' => '', 'on' => null];
 
