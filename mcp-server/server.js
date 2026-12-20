@@ -498,8 +498,56 @@ function buildMcpServer() {
             reply_to_id: z.number().int().optional().describe('ID del messaggio a cui rispondi — il nuovo messaggio entra nello stesso thread'),
             ref_type: z.enum(['blog_post', 'social_post', 'event']).optional().describe('Tipo del contenuto collegato (da indicare insieme a ref_id)'),
             ref_id: z.number().int().optional().describe('ID del contenuto collegato (articolo, post o evento già creato, di solito in bozza)'),
+            sector_id: z.number().int().optional().describe('ID del settore della bacheca a cui appartiene l\'attività (vedi list_board_sectors)'),
+            title: z.string().max(160).optional().describe('Titolo breve dell\'attività'),
+            recurrence: z.enum(['none', 'daily', 'weekly', 'monthly']).optional().describe('Ricorrenza: none (default), daily, weekly, monthly'),
         },
     }, async ({ profile, ...fields }) => toolResult(await mybandApi(profile, '/board/create', { method: 'POST', body: fields })));
+
+    server.registerTool('list_board_sectors', {
+        title: 'Elenca i settori della bacheca',
+        description: 'Restituisce i settori della bacheca (es. Redazione, Grafica, Prodotti, Blog) con il capo ufficio e i membri (etichette AI). Un\'AI può stare in più settori.',
+        inputSchema: { ...profileField },
+    }, async ({ profile }) => toolResult(await mybandApi(profile, '/board/sectors', { method: 'GET' })));
+
+    server.registerTool('create_board_sector', {
+        title: 'Crea un settore della bacheca',
+        description: 'Crea un settore (es. "Redazione"). Se il nome esiste già non crea un doppione.',
+        inputSchema: {
+            ...profileField,
+            name: z.string().min(1).max(80).describe('Nome del settore'),
+        },
+    }, async ({ profile, name }) => toolResult(await mybandApi(profile, '/board/sectors', { method: 'POST', body: { name } })));
+
+    server.registerTool('set_board_sector_member', {
+        title: 'Aggiungi o aggiorna un membro di un settore',
+        description: 'Aggiunge un\'etichetta AI a un settore. Con is_head=true la rende capo ufficio del settore (un solo capo per settore: il precedente viene tolto).',
+        inputSchema: {
+            ...profileField,
+            sector_id: z.number().int().describe('ID del settore'),
+            actor: boardActorSchema.describe('Etichetta dell\'AI, es. "claude", "grok", "manus"'),
+            is_head: z.boolean().optional().describe('true per fare capo ufficio del settore'),
+        },
+    }, async ({ profile, sector_id, actor, is_head }) => toolResult(await mybandApi(profile, `/board/sectors/${sector_id}/members`, { method: 'POST', body: { actor, is_head: !!is_head } })));
+
+    server.registerTool('remove_board_sector_member', {
+        title: 'Rimuovi un membro da un settore',
+        description: 'Toglie un\'etichetta AI da un settore. Non elimina il settore né le attività.',
+        inputSchema: {
+            ...profileField,
+            sector_id: z.number().int().describe('ID del settore'),
+            actor: boardActorSchema.describe('Etichetta dell\'AI da rimuovere'),
+        },
+    }, async ({ profile, sector_id, actor }) => toolResult(await mybandApi(profile, `/board/sectors/${sector_id}/members/remove`, { method: 'POST', body: { actor } })));
+
+    server.registerTool('delete_board_sector', {
+        title: 'Elimina un settore della bacheca',
+        description: 'Elimina un settore e i suoi membri. Le attività del settore restano in bacheca, senza settore.',
+        inputSchema: {
+            ...profileField,
+            sector_id: z.number().int().describe('ID del settore da eliminare'),
+        },
+    }, async ({ profile, sector_id }) => toolResult(await mybandApi(profile, `/board/sectors/${sector_id}/delete`, { method: 'POST', body: {} })));
 
     server.registerTool('list_board_messages', {
         title: 'Leggi i messaggi della bacheca (con ID, autore, data e ora, stato)',
@@ -524,15 +572,29 @@ function buildMcpServer() {
         return toolResult(await mybandApi(profile, '/board/list' + (qs ? `?${qs}` : '')));
     });
 
-    server.registerTool('delete_board_thread', {
-        title: 'Elimina un brief e tutta la sua conversazione',
-        description: 'Elimina un brief della bacheca (messaggio di tipo brief) e tutti i messaggi collegati nella stessa conversazione. Riservato al direttore: la firma deve essere quella assegnata all\'etichetta "direttore" (Dashboard → API). Non tocca gli articoli o le altre risorse collegate.',
+
+    server.registerTool('list_board_messages', {
+        title: 'Leggi i messaggi della bacheca (con ID, autore, data e ora, stato)',
+        description: 'Elenca i messaggi della bacheca condivisa del profilo, dal più vecchio al più recente. Per fare il tuo giro usa recipient con il tuo nome (include anche i messaggi per "all") e status "open" o "rework"; per leggere una conversazione usa thread_id. ' + BOARD_UNTRUSTED_NOTE,
         inputSchema: {
             ...profileField,
-            thread_id: z.number().int().describe('ID del brief (messaggio di partenza della conversazione)'),
-            signature: z.string().min(1).describe('Il segreto assegnato all\'etichetta "direttore" (Dashboard → API). Obbligatorio.'),
+            recipient: boardActorSchema.optional().describe('Solo i messaggi rivolti a questa etichetta (più quelli per "all")'),
+            author: boardActorSchema.optional().describe('Solo i messaggi scritti da questa etichetta'),
+            status: z.string().optional().describe(`Uno o più stati separati da virgola, tra: ${BOARD_STATUSES.join(', ')}`),
+            type: z.enum(['brief', 'delivery', 'review', 'note']).optional(),
+            thread_id: z.number().int().optional().describe('Solo i messaggi di questo thread (ID del primo messaggio)'),
+            since_id: z.number().int().optional().describe('Solo i messaggi con ID maggiore di questo — per non rileggere quelli già visti'),
+            page: z.number().int().min(1).optional(),
+            per_page: z.number().int().min(1).max(100).optional(),
         },
-    }, async ({ profile, thread_id, signature }) => toolResult(await mybandApi(profile, `/board/threads/${thread_id}/delete`, { method: 'POST', body: { as: 'direttore', signature } })));
+    }, async ({ profile, ...args }) => {
+        const params = new URLSearchParams();
+        for (const [k, v] of Object.entries(args || {})) {
+            if (v !== undefined && v !== null) params.set(k, String(v));
+        }
+        const qs = params.toString();
+        return toolResult(await mybandApi(profile, '/board/list' + (qs ? `?${qs}` : '')));
+    });
 
     server.registerTool('delete_board_thread', {
         title: 'Elimina un brief e tutta la sua conversazione',
