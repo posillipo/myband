@@ -302,7 +302,7 @@ function buildMcpServer() {
         description: 'Elenca gli articoli del Blog del profilo scelto, con filtri opzionali per status e intervallo di date, e paginazione.',
         inputSchema: {
             ...profileField,
-            status: z.enum(['scheduled', 'published']).optional(),
+            status: z.enum(['scheduled', 'published', 'draft']).optional().describe('draft = solo le bozze'),
             from: z.string().optional().describe('Data minima (YYYY-MM-DD)'),
             to: z.string().optional().describe('Data massima (YYYY-MM-DD)'),
             page: z.number().int().min(1).optional(),
