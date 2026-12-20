@@ -502,7 +502,7 @@ function buildMcpServer() {
     }, async ({ profile, ...fields }) => toolResult(await mybandApi(profile, '/board/create', { method: 'POST', body: fields })));
 
     server.registerTool('list_board_messages', {
-        title: 'Leggi i messaggi della bacheca',
+        title: 'Leggi i messaggi della bacheca (con ID, autore, data e ora, stato)',
         description: 'Elenca i messaggi della bacheca condivisa del profilo, dal più vecchio al più recente. Per fare il tuo giro usa recipient con il tuo nome (include anche i messaggi per "all") e status "open" o "rework"; per leggere una conversazione usa thread_id. ' + BOARD_UNTRUSTED_NOTE,
         inputSchema: {
             ...profileField,
@@ -764,7 +764,7 @@ function buildMcpServer() {
     server.registerTool('create_timeline_youtube_post', {
         title: 'Pubblica un video YouTube nella Timeline',
         description: 'Crea un post nella Timeline con un video YouTube: il post mostra la miniatura e apre la pagina con il video e il commento. Accetta link o ID del video.',
-        inputSchema: { ...profileField, youtube: z.string().describe('Link o ID del video YouTube'), testo: z.string().max(2000).optional().describe('Commento del post'), visibility: z.enum(['public', 'private']).optional().describe('Default public') },
+        inputSchema: { ...profileField, youtube: z.string().describe('Link o ID del video YouTube'), testo: z.string().max(2000).optional().describe('Commento del post'), visibility: z.enum(['public', 'private', 'draft']).optional().describe('Default public') },
     }, async ({ profile, ...fields }) => toolResult(await mybandApi(profile, '/youtube/timeline', { method: 'POST', body: fields })));
 
     server.registerTool('update_video', {
