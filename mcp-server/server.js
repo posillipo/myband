@@ -155,6 +155,16 @@ const postFieldsSchema = {
 
 // Campi comuni a create/update per un articolo blog — stessa forma esposta dall'API REST, vedi
 // app/src/api_helpers.php::apiValidateBlogPostPayload().
+// Bozza anche tramite publication_date: "draft". Alcuni client MCP tengono in memoria un elenco
+// vecchio dei campi, senza "status": così possono comunque creare bozze con un campo che vedono già.
+function blogDraftFromDate(fields) {
+    if (/^\s*(draft|bozza)\s*$/i.test(fields.publication_date || '')) {
+        const { publication_date, ...rest } = fields;
+        return { ...rest, status: 'draft' };
+    }
+    return fields;
+}
+
 const blogPostFieldsSchema = {
     status: z.enum(['published', 'draft']).optional().describe('draft = salva come BOZZA: non pubblicata, senza notifiche né coda social, visibile solo nella dashboard. published = pubblica (ora, o alla publication_date se futura). Se ometti: resta com\'è in modifica, pubblica in creazione.'),
     title: z.string().max(200).optional().describe('Titolo dell\'articolo (max 200 caratteri)'),
@@ -163,7 +173,7 @@ const blogPostFieldsSchema = {
     categories: z.array(z.string()).optional().describe('Nomi delle categorie da assegnare — una categoria non ancora esistente viene creata automaticamente'),
     image_url: z.string().url().optional().describe('URL pubblico di un\'immagine da scaricare e usare come copertina (in alternativa a cover_video_url)'),
     cover_video_url: z.string().url().optional().describe('URL pubblico di un VIDEO (MP4/MOV/WebM, max 200 MB) da usare come copertina al posto dell\'immagine: viene scaricato e salvato, e ne viene ricavato il fotogramma di anteprima. Per un video locale: request_video_upload, poi usa come cover_video_url l\'URL video_url restituito. Non combinabile con image_url.'),
-    publication_date: z.string().optional().describe('Data/ora di pubblicazione in ISO 8601 con fuso orario esplicito, es. 2026-09-24T08:00:00+02:00 — se futura l\'articolo resta programmato fino ad allora, se omessa si pubblica subito'),
+    publication_date: z.string().optional().describe('Data/ora di pubblicazione in ISO 8601 con fuso orario esplicito, es. 2026-09-24T08:00:00+02:00 — se futura l\'articolo resta programmato fino ad allora, se omessa si pubblica subito. Scrivi "draft" al posto della data per salvare come BOZZA non pubblicata'),
     author: z.string().max(100).optional().describe('Chi sta creando l\'articolo (es. nome dell\'IA o della routine): viene salvato come firma visibile solo al proprietario nella dashboard. Compilalo sempre in creazione.'),
     include_in_feed: z.boolean().optional().describe('true (default) = compare anche nel feed RSS del profilo, letto dalle automazioni social come Metricool. false = resta pubblico sul sito ma non finisce nel feed. Non riguarda la visibilità dell\'articolo sul sito, solo la pubblicazione automatica sui social.'),
 };
@@ -197,7 +207,7 @@ const BOARD_SIGNATURE_NOTE = 'Ogni scrittura va firmata: il segreto assegnato al
 const boardActorSchema = z.string().regex(/^[a-z0-9_-]{2,30}$/);
 
 function buildMcpServer() {
-    const server = new McpServer({ name: 'myband-social-posts', version: '1.12.0' });
+    const server = new McpServer({ name: 'myband-social-posts', version: '1.13.0' });
 
     // Ricalcolati ad ogni richiesta (siamo in modalità stateless, un buildMcpServer() per
     // richiesta — vedi più sotto): un profilo appena registrato via /admin/profiles deve
@@ -295,9 +305,9 @@ function buildMcpServer() {
 
     server.registerTool('create_blog_post', {
         title: 'Crea un articolo sul Blog di un profilo MYBAND',
-        description: 'Crea un nuovo articolo (subito pubblicato, o programmato per una data futura) sul Blog del profilo MYBAND scelto. Richiede title e content. La copertina può essere un\'immagine (image_url) OPPURE un video (cover_video_url).',
+        description: 'Crea un nuovo articolo (subito pubblicato, programmato per una data futura, o come bozza con status "draft") sul Blog del profilo MYBAND scelto. Richiede title e content. La copertina può essere un\'immagine (image_url) OPPURE un video (cover_video_url).',
         inputSchema: { ...profileField, ...blogPostFieldsSchema, author: authorRequired },
-    }, async ({ profile, ...fields }) => toolResult(await mybandApi(profile, '/blog-posts/create', { method: 'POST', body: fields })));
+    }, async ({ profile, ...fields }) => toolResult(await mybandApi(profile, '/blog-posts/create', { method: 'POST', body: blogDraftFromDate(fields) })));
 
     server.registerTool('list_blog_posts', {
         title: 'Elenca gli articoli del blog di un profilo',
@@ -329,7 +339,7 @@ function buildMcpServer() {
         title: 'Modifica un articolo del blog',
         description: 'Modifica un articolo del blog esistente di un profilo, anche già pubblicato. Tutti i campi oltre a profile/id sono opzionali: solo quelli forniti vengono aggiornati.',
         inputSchema: { ...profileField, id: z.number().int().describe('ID dell\'articolo da modificare'), ...blogPostFieldsSchema },
-    }, async ({ profile, id, ...fields }) => toolResult(await mybandApi(profile, `/blog-posts/${id}`, { method: 'PUT', body: fields })));
+    }, async ({ profile, id, ...fields }) => toolResult(await mybandApi(profile, `/blog-posts/${id}`, { method: 'PUT', body: blogDraftFromDate(fields) })));
 
     server.registerTool('delete_blog_post', {
         title: 'Elimina un articolo del blog',
