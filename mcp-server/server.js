@@ -156,6 +156,7 @@ const postFieldsSchema = {
 // Campi comuni a create/update per un articolo blog — stessa forma esposta dall'API REST, vedi
 // app/src/api_helpers.php::apiValidateBlogPostPayload().
 const blogPostFieldsSchema = {
+    status: z.enum(['published', 'draft']).optional().describe('draft = salva come BOZZA: non pubblicata, senza notifiche né coda social, visibile solo nella dashboard. published = pubblica (ora, o alla publication_date se futura). Se ometti: resta com\'è in modifica, pubblica in creazione.'),
     title: z.string().max(200).optional().describe('Titolo dell\'articolo (max 200 caratteri)'),
     content: z.string().optional().describe('Contenuto/corpo dell\'articolo'),
     tags: z.string().max(300).optional().describe('Tag separati da virgola, es. "concerti, novità, tour"'),
